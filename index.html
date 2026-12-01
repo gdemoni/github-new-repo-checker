@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitHub 新仓速查</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #656d76;
+    --border: #d8dee4;
+    --accent: #0969da;
+    --accent-hover: #0757ba;
+    --green: #1a7f37;
+    --green-bg: #dafbe1;
+    --amber: #9a6700;
+    --amber-bg: #fff8c5;
+    --red: #cf222e;
+    --red-bg: #ffebe9;
+    --blue-bg: #ddf4ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { margin-bottom: 16px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  textarea {
+    width: 100%;
+    min-height: 120px;
+    resize: vertical;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    line-height: 1.6;
+    color: var(--text);
+  }
+  textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { background: #f0f1f3; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  .status { margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .status.error { color: var(--red); }
+  .status.ok { color: var(--green); }
+  .progress { height: 6px; background: #e6e8ea; border-radius: 3px; margin-top: 10px; overflow: hidden; display: none; }
+  .progress > div { height: 100%; background: var(--accent); width: 0%; transition: width .2s; }
+  .summary { display: flex; flex-wrap: wrap; gap: 8px; }
+  .stat {
+    flex: 1 1 100px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    text-align: center;
+  }
+  .stat b { display: block; font-size: 22px; line-height: 1.2; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .sort-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .sort-row span { font-size: 13px; color: var(--muted); }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 640px; }
+  th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th.num { text-align: right; }
+  td a { color: var(--accent); text-decoration: none; word-break: break-all; }
+  td a:hover { text-decoration: underline; }
+  .desc { color: var(--muted); font-size: 13px; max-width: 280px; }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    margin: 1px 2px 1px 0;
+    white-space: nowrap;
+  }
+  .badge.new { background: var(--green-bg); color: var(--green); }
+  .badge.low { background: var(--amber-bg); color: var(--amber); }
+  .badge.hot { background: var(--blue-bg); color: var(--accent); }
+  .badge.dup { background: var(--red-bg); color: var(--red); }
+  .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+  .row-error { color: var(--red); }
+  footer { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  footer a { color: var(--muted); }
+  @media (max-width: 600px) {
+    h1 { font-size: 20px; }
+    .card { padding: 12px; }
+    .stat b { font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>GitHub 新仓速查</h1>
+    <p>粘贴仓库地址，快速判断是不是 7 天内新建的仓、有没有重复、星数够不够。数据来自 GitHub 公开 API，不需要登录、不收集任何信息。</p>
+  </header>
+
+  <div class="card">
+    <label for="input">仓库地址（每行一个）</label>
+    <p class="hint">支持完整地址，如 https://github.com/microsoft/vscode；也支持 owner/repo，如 microsoft/vscode。</p>
+    <textarea id="input" placeholder="https://github.com/microsoft/vscode&#10;vercel/next.js&#10;owner/repo"></textarea>
+    <div class="actions">
+      <button id="btnCheck" class="primary">开始检查</button>
+      <button id="btnClear">一键清空</button>
+      <button id="btnSample" type="button">填入示例</button>
+    </div>
+    <div class="progress" id="progress"><div id="progressBar"></div></div>
+    <p class="status" id="status">未登录 GitHub API 时，每小时限 60 次请求。每次检查消耗次数 = 输入的仓库条数。</p>
+  </div>
+
+  <div class="card" id="summaryCard" hidden>
+    <div class="summary">
+      <div class="stat"><b id="statTotal">0</b><span>共检查</span></div>
+      <div class="stat"><b id="statNew">0</b><span>7 天内新仓</span></div>
+      <div class="stat"><b id="statHot">0</b><span>值得推</span></div>
+      <div class="stat"><b id="statDup">0</b><span>重复</span></div>
+      <div class="stat"><b id="statFail">0</b><span>查不到 / 出错</span></div>
+    </div>
+  </div>
+
+  <div class="card" id="resultCard" hidden>
+    <div class="sort-row">
+      <span>排序：</span>
+      <button id="sortStars" type="button">按 star 数 ↓</button>
+      <button id="sortCreated" type="button">按建库时间 ↓</button>
+      <button id="sortDefault" type="button">按输入顺序</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>仓库</th>
+            <th class="num">Star</th>
+            <th>建库时间</th>
+            <th class="num">库龄（天）</th>
+            <th>最近更新</th>
+            <th>打标</th>
+            <th>简介</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="emptyTip" hidden>还没有结果。粘贴仓库地址后点“开始检查”。</p>
+  </div>
+
+  <footer>
+    数据来源：GitHub REST API（api.github.com），公开仓库信息，无需登录。
+    未登录限流：每小时 60 次请求；页面会显示剩余次数，次数用完请等限流窗口重置后再查。
+    本工具为纯前端单页应用，所有请求由你的浏览器直接发往 api.github.com，不经过任何中间服务器，不收集、不上传任何数据。
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var inputEl = document.getElementById("input");
+  var btnCheck = document.getElementById("btnCheck");
+  var btnClear = document.getElementById("btnClear");
+  var btnSample = document.getElementById("btnSample");
+  var statusEl = document.getElementById("status");
+  var progressEl = document.getElementById("progress");
+  var progressBar = document.getElementById("progressBar");
+  var summaryCard = document.getElementById("summaryCard");
+  var resultCard = document.getElementById("resultCard");
+  var tbody = document.getElementById("tbody");
+  var emptyTip = document.getElementById("emptyTip");
+
+  var DAY = 24 * 60 * 60 * 1000;
+  var results = []; // { key, fullName, url, stars, createdAt, updatedAt, ageDays, description, error, tags: [] }
+
+  function parseLine(line) {
+    var s = line.trim();
+    if (!s) return null;
+    // 完整 URL：https://github.com/owner/repo 或带尾部路径/查询串
+    var m = s.match(/^https?:\/\/github\.com\/([^\/\s]+)\/([^\/\s\?#]+)/i);
+    if (m) return { owner: m[1], repo: m[2].replace(/\.git$/i, "") };
+    // owner/repo
+    m = s.match(/^([^\/\s]+)\/([^\/\s]+)$/);
+    if (m) return { owner: m[1], repo: m[2].replace(/\.git$/i, "") };
+    return { invalid: s };
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return "-";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "-";
+    return d.getFullYear() + "-" +
+      String(d.getMonth() + 1).padStart(2, "0") + "-" +
+      String(d.getDate()).padStart(2, "0");
+  }
+
+  function fmtNum(n) {
+    return n == null ? "-" : n.toLocaleString("en-US");
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function rateLimitText(res) {
+    var remaining = res.headers.get("x-ratelimit-remaining");
+    var reset = res.headers.get("x-ratelimit-reset");
+    if (remaining == null) return "";
+    var text = "API 剩余次数：" + remaining + " 次";
+    if (reset) {
+      var d = new Date(parseInt(reset, 10) * 1000);
+      text += "，限流窗口重置于 " + d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+    }
+    return text;
+  }
+
+  function render() {
+    summaryCard.hidden = false;
+    resultCard.hidden = false;
+
+    var total = results.length;
+    var newCount = results.filter(function (r) { return r.tags && r.tags.indexOf("new") >= 0; }).length;
+    var hotCount = results.filter(function (r) { return r.tags && r.tags.indexOf("hot") >= 0; }).length;
+    var dupCount = results.filter(function (r) { return r.tags && r.tags.indexOf("dup") >= 0; }).length;
+    var failCount = results.filter(function (r) { return r.error; }).length;
+
+    document.getElementById("statTotal").textContent = total;
+    document.getElementById("statNew").textContent = newCount;
+    document.getElementById("statHot").textContent = hotCount;
+    document.getElementById("statDup").textContent = dupCount;
+    document.getElementById("statFail").textContent = failCount;
+
+    emptyTip.hidden = total > 0;
+    tbody.innerHTML = results.map(function (r) {
+      if (r.error) {
+        return "<tr><td>" + escapeHtml(r.input || r.fullName || "-") +
+          "</td><td class=\"num\">-</td><td>-</td><td class=\"num\">-</td><td>-</td><td></td>" +
+          "<td class=\"row-error\">" + escapeHtml(r.error) + "</td></tr>";
+      }
+      var badges = (r.tags || []).map(function (t) {
+        if (t === "new") return "<span class=\"badge new\">新仓</span>";
+        if (t === "low") return "<span class=\"badge low\">星数偏低</span>";
+        if (t === "hot") return "<span class=\"badge hot\">值得推</span>";
+        if (t === "dup") return "<span class=\"badge dup\">重复</span>";
+        return "";
+      }).join("");
+      return "<tr><td><a href=\"" + escapeHtml(r.url) + "\" target=\"_blank\" rel=\"noopener\">" +
+        escapeHtml(r.fullName) + "</a></td>" +
+        "<td class=\"num\">" + fmtNum(r.stars) + "</td>" +
+        "<td>" + fmtDate(r.createdAt) + "</td>" +
+        "<td class=\"num\">" + (r.ageDays == null ? "-" : r.ageDays) + "</td>" +
+        "<td>" + fmtDate(r.updatedAt) + "</td>" +
+        "<td>" + badges + "</td>" +
+        "<td class=\"desc\">" + escapeHtml(r.description || "") + "</td></tr>";
+    }).join("");
+  }
+
+  function sortResults(mode) {
+    if (mode === "stars") {
+      results.sort(function (a, b) { return (b.stars || 0) - (a.stars || 0); });
+    } else if (mode === "created") {
+      results.sort(function (a, b) {
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      });
+    }
+    render();
+  }
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    statusEl.className = "status" + (kind ? " " + kind : "");
+  }
+
+  async function checkAll() {
+    var lines = inputEl.value.split("\n").map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lines.length) {
+      setStatus("请先粘贴至少一个仓库地址。", "error");
+      return;
+    }
+    if (lines.length > 60) {
+      setStatus("一次最多检查 60 个仓库（未登录 API 每小时限 60 次），当前输入了 " + lines.length + " 个，请分批检查。", "error");
+      return;
+    }
+
+    btnCheck.disabled = true;
+    results = [];
+    render();
+    progressEl.style.display = "block";
+    progressBar.style.width = "0%";
+
+    var seen = {};
+    var lastRateText = "";
+    var rateLimited = false;
+
+    for (var i = 0; i < lines.length; i++) {
+      var parsed = parseLine(lines[i]);
+      progressBar.style.width = Math.round(((i + 1) / lines.length) * 100) + "%";
+      setStatus("正在检查 " + (i + 1) + "/" + lines.length + "：" + lines[i] + (lastRateText ? "（" + lastRateText + "）" : ""));
+
+      if (!parsed || parsed.invalid) {
+        results.push({ input: lines[i], error: "格式无法识别，请用完整 URL 或 owner/repo，例如 microsoft/vscode", tags: [] });
+        continue;
+      }
+
+      var key = (parsed.owner + "/" + parsed.repo).toLowerCase();
+      var isDup = !!seen[key];
+      seen[key] = true;
+
+      try {
+        var res = await fetch("https://api.github.com/repos/" + encodeURIComponent(parsed.owner) + "/" + encodeURIComponent(parsed.repo), {
+          headers: { "Accept": "application/vnd.github+json" }
+        });
+        lastRateText = rateLimitText(res);
+
+        if (res.status === 403) {
+          rateLimited = true;
+          var resetAt = res.headers.get("x-ratelimit-reset");
+          var msg = "API 限流：未登录每小时限 60 次，次数已用完";
+          if (resetAt) {
+            msg += "，限流窗口重置于 " + new Date(parseInt(resetAt, 10) * 1000).toLocaleString("zh-CN");
+          }
+          msg += "。请稍后再查，不要重复提交。";
+          results.push({ input: lines[i], error: msg, tags: [] });
+          break;
+        }
+        if (res.status === 404) {
+          results.push({ input: lines[i], error: "仓库不存在或为私有仓库（公开 API 查不到）", tags: [] });
+          continue;
+        }
+        if (!res.ok) {
+          results.push({ input: lines[i], error: "GitHub API 返回错误：HTTP " + res.status + "，请稍后重试", tags: [] });
+          continue;
+        }
+
+        var data = await res.json();
+        var created = new Date(data.created_at);
+        var ageDays = Math.floor((Date.now() - created.getTime()) / DAY);
+        var tags = [];
+        if (ageDays <= 7) tags.push("new");
+        if (typeof data.stargazers_count === "number" && data.stargazers_count < 100) tags.push("low");
+        if (ageDays <= 7 && typeof data.stargazers_count === "number" && data.stargazers_count >= 1000) tags.push("hot");
+        if (isDup) tags.push("dup");
+
+        results.push({
+          key: key,
+          fullName: data.full_name,
+          url: data.html_url,
+          stars: data.stargazers_count,
+          createdAt: data.created_at,
+          updatedAt: data.updated_at,
+          ageDays: ageDays,
+          description: data.description || "",
+          tags: tags
+        });
+      } catch (e) {
+        results.push({ input: lines[i], error: "网络请求失败：" + (e && e.message ? e.message : "未知错误") + "，请检查网络后重试", tags: [] });
+      }
+      render();
+    }
+
+    render();
+    progressEl.style.display = "none";
+    btnCheck.disabled = false;
+
+    if (rateLimited) {
+      setStatus("检查中断：API 限流次数已用完（未登录每小时 60 次）。" + lastRateText + "请等限流窗口重置后再查，剩余仓库未检查。", "error");
+    } else if (lastRateText) {
+      setStatus("检查完成，共 " + results.length + " 条。" + lastRateText + "。", "ok");
+    } else {
+      setStatus("检查完成，共 " + results.length + " 条。", "ok");
+    }
+  }
+
+  btnCheck.addEventListener("click", checkAll);
+  btnClear.addEventListener("click", function () {
+    inputEl.value = "";
+    results = [];
+    summaryCard.hidden = true;
+    resultCard.hidden = true;
+    tbody.innerHTML = "";
+    setStatus("已清空。");
+    inputEl.focus();
+  });
+  btnSample.addEventListener("click", function () {
+    inputEl.value = "https://github.com/microsoft/vscode\nvercel/next.js\nmicrosoft/vscode";
+  });
+  document.getElementById("sortStars").addEventListener("click", function () { sortResults("stars"); });
+  document.getElementById("sortCreated").addEventListener("click", function () { sortResults("created"); });
+  document.getElementById("sortDefault").addEventListener("click", function () {
+    // 按输入顺序恢复：重新按首次出现顺序排列
+    var order = {};
+    inputEl.value.split("\n").forEach(function (l, idx) {
+      var p = parseLine(l);
+      if (p && !p.invalid) {
+        var k = (p.owner + "/" + p.repo).toLowerCase();
+        if (!(k in order)) order[k] = idx;
+      }
+    });
+    results.sort(function (a, b) {
+      var ka = a.key || (a.input || "").toLowerCase();
+      var kb = b.key || (b.input || "").toLowerCase();
+      return (order[ka] == null ? 9999 : order[ka]) - (order[kb] == null ? 9999 : order[kb]);
+    });
+    render();
+  });
+  inputEl.addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") checkAll();
+  });
+})();
+</script>
+</body>
+</html>
